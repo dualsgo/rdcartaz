@@ -422,20 +422,6 @@ export function QueuePanel({
                   if (simCountOnPage === perPage) {
                     simPage++;
                     simCountOnPage = 0;
-                    simPageIsOffer = null;
-                  }
-                  if (
-                    simCountOnPage > 0 &&
-                    subTypeGroup !== 'none' &&
-                    simPageIsOffer !== null &&
-                    simPageIsOffer !== isItemOffer
-                  ) {
-                    simPage++;
-                    simCountOnPage = 0;
-                    simPageIsOffer = null;
-                  }
-                  if (simCountOnPage === 0) {
-                    simPageIsOffer = isItemOffer;
                   }
                   if (q === 0) startPage = simPage;
                   endPage = simPage;

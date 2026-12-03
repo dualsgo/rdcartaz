@@ -403,7 +403,7 @@ export default function Home() {
     return result;
   }, [filteredQueue]);
 
-  // Agrupa os itens em páginas garantindo que não misture oferta e sem oferta na mesma página quando agrupados
+  // Agrupa os itens em páginas preenchendo sempre cada folha por completo em ordem
   const printPages = useMemo(() => {
     const pages: PosterData[][] = [];
     let currentPage: PosterData[] = [];
@@ -413,16 +413,6 @@ export default function Home() {
         pages.push(currentPage);
         currentPage = [];
       }
-      
-      if (currentPage.length > 0) {
-        const sameCampaign = getCampaignKind(currentPage[0].campaign) === getCampaignKind(item.campaign);
-        const sameSubType = subTypeGroup === 'none' || (currentPage[0].posterSubType === item.posterSubType);
-        if (!sameCampaign || !sameSubType) {
-          pages.push(currentPage);
-          currentPage = [];
-        }
-      }
-      
       currentPage.push(item);
     });
     
@@ -431,7 +421,7 @@ export default function Home() {
     }
     
     return pages;
-  }, [expandedQueue, perPage, subTypeGroup]);
+  }, [expandedQueue, perPage]);
 
   const totalPages = printPages.length;
 
@@ -957,74 +947,13 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Botão Assistente de Campanhas + Filtros de Campanha quando ativo */}
-            <button
-              type="button"
-              onClick={() =>
-                saveSettings({
-                  ...settings,
-                  campaignAssistantEnabled: !assistantEnabled,
-                  campaignMode: settings.campaignMode === '50off' ? '50off' : 'friday',
-                })
-              }
-              className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-tight border transition-all shrink-0 shadow-sm',
-                assistantEnabled
-                  ? 'bg-zinc-900 text-amber-400 border-amber-400/60'
-                  : 'bg-background text-foreground border-border hover:bg-muted'
-              )}
-              title={
-                assistantEnabled
-                  ? 'Clique para desativar o Assistente de Campanhas e liberar cartazes tradicionais para qualquer item'
-                  : 'Ativar Assistente de Campanhas (filtra e restringe itens às listas de Black/Happy Friday e 50% OFF)'
-              }
-            >
-              <Zap className={cn('h-3.5 w-3.5', assistantEnabled ? 'fill-amber-400 text-amber-400' : 'text-amber-500')} />
-              <span>{assistantEnabled ? 'Assistente Ativo' : 'Ativar Assistente de Campanhas'}</span>
-            </button>
-
             {assistantEnabled && (
               <div
-                role="group"
-                aria-label="Selecionar campanha"
-                className="flex items-center gap-0.5 p-0.5 bg-muted rounded-lg border border-border/60 shrink-0 shadow-sm animate-in fade-in"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight bg-zinc-900 text-amber-400 border border-amber-400/50 shrink-0 shadow-sm"
+                title="Modo sazonal ativo — altere ou desative em Configurações"
               >
-                <button
-                  type="button"
-                  onClick={() => saveSettings({ ...settings, campaignMode: 'friday' })}
-                  className={cn(
-                    'px-2 sm:px-2.5 py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-tight transition-all whitespace-nowrap',
-                    campaignMode === 'friday'
-                      ? 'bg-amber-400 text-zinc-950 shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {settings.campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => saveSettings({ ...settings, campaignMode: '50off' })}
-                  className={cn(
-                    'px-2 sm:px-2.5 py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-tight transition-all whitespace-nowrap',
-                    campaignMode === '50off'
-                      ? 'bg-zinc-900 text-amber-400 shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  Campanha 50%
-                </button>
-                <button
-                  type="button"
-                  onClick={() => saveSettings({ ...settings, campaignMode: 'regular' })}
-                  className={cn(
-                    'px-2 sm:px-2.5 py-1 rounded-md text-[9px] sm:text-[10px] font-black uppercase tracking-tight transition-all whitespace-nowrap',
-                    campaignMode === 'regular'
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  Regulares
-                </button>
+                <Zap className="h-3 w-3 fill-amber-400 text-amber-400" />
+                <span>{getCampaignModeLabel(campaignMode, settings.campaignBrand)}</span>
               </div>
             )}
           </div>

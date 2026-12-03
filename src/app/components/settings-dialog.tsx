@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Settings, Database, RotateCcw, Check, Loader2, FileSpreadsheet, CreditCard, Zap } from 'lucide-react';
-import type { PosterSettings, EnabledFormats } from '@/app/lib/types';
+import { Settings, Database, RotateCcw, Check, Loader2, FileSpreadsheet, CreditCard, Zap, ExternalLink } from 'lucide-react';
+import { CAMPAIGN_SHEET_LINKS } from '@/app/lib/poster-formats';
+import type { PosterSettings, EnabledFormats, CampaignMode } from '@/app/lib/types';
 import { parseReportSemGiro } from '@/app/lib/poster-utils';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -33,6 +34,9 @@ export function SettingsDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [maxInstallments, setMaxInstallments] = useState(settings.maxInstallments.toString());
   const [minAmount, setMinAmount] = useState(settings.minInstallmentAmount.toString());
+  const [assistantEnabled, setAssistantEnabled] = useState(Boolean(settings.campaignAssistantEnabled));
+  const [campaignMode, setCampaignMode] = useState<CampaignMode>(settings.campaignMode ?? 'friday');
+  const [campaignBrand, setCampaignBrand] = useState<'rihappy' | 'pbkids'>(settings.campaignBrand ?? 'rihappy');
   const [enabledFormats, setEnabledFormats] = useState<EnabledFormats>({
     posters: settings.enabledFormats?.posters !== false,
     gondola: settings.enabledFormats?.gondola === true,
@@ -42,6 +46,9 @@ export function SettingsDialog({
   useEffect(() => {
     setMaxInstallments(settings.maxInstallments.toString());
     setMinAmount(settings.minInstallmentAmount.toString());
+    setAssistantEnabled(Boolean(settings.campaignAssistantEnabled));
+    setCampaignMode(settings.campaignMode ?? 'friday');
+    setCampaignBrand(settings.campaignBrand ?? 'rihappy');
     setEnabledFormats({
       posters: settings.enabledFormats?.posters !== false,
       gondola: settings.enabledFormats?.gondola === true,
@@ -49,34 +56,49 @@ export function SettingsDialog({
     });
   }, [settings]);
 
+  const buildSettingsPayload = (overrides: Partial<PosterSettings> = {}): PosterSettings => {
+    let parsedMax = parseInt(maxInstallments, 10) || 10;
+    if (parsedMax !== 6) parsedMax = 10;
+    return {
+      ...settings,
+      maxInstallments: parsedMax,
+      minInstallmentAmount: 29.99,
+      campaignAssistantEnabled: assistantEnabled,
+      campaignMode,
+      campaignBrand,
+      enabledFormats,
+      ...overrides,
+    };
+  };
+
+  const handleToggleAssistant = (checked: boolean) => {
+    setAssistantEnabled(checked);
+    onSave(buildSettingsPayload({ campaignAssistantEnabled: checked }));
+  };
+
+  const handleSelectCampaignMode = (mode: CampaignMode) => {
+    setCampaignMode(mode);
+    onSave(buildSettingsPayload({ campaignMode: mode }));
+  };
+
+  const handleSelectCampaignBrand = (brand: 'rihappy' | 'pbkids') => {
+    setCampaignBrand(brand);
+    onSave(buildSettingsPayload({ campaignBrand: brand }));
+  };
+
   const handleToggleFormat = (key: keyof EnabledFormats, checked: boolean) => {
     const next: EnabledFormats = { ...enabledFormats, [key]: checked };
     // Garante que pelo menos um grupo de modelos permaneça ativo
     if (!next.posters && !next.gondola && !next.vitrine) return;
     setEnabledFormats(next);
-    let parsedMax = parseInt(maxInstallments, 10) || 10;
-    if (parsedMax !== 6) parsedMax = 10;
-    onSave({
-      ...settings,
-      maxInstallments: parsedMax,
-      minInstallmentAmount: 29.99,
-      enabledFormats: next,
-    });
+    onSave(buildSettingsPayload({ enabledFormats: next }));
   };
 
   const handleSave = () => {
-    let parsedMax = parseInt(maxInstallments, 10) || 10;
-    if (parsedMax !== 6) parsedMax = 10;
-
-    setMaxInstallments(parsedMax.toString());
+    const payload = buildSettingsPayload();
+    setMaxInstallments(payload.maxInstallments.toString());
     setMinAmount("29.99");
-
-    onSave({
-      ...settings,
-      maxInstallments: parsedMax,
-      minInstallmentAmount: 29.99,
-      enabledFormats,
-    });
+    onSave(payload);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -107,7 +129,7 @@ export function SettingsDialog({
     <Dialog>
       <DialogTrigger asChild>
         <button
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold text-muted-foreground hover:text-foreground hover:bg-muted transition-all border border-border/50 hover:border-border"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition-all border border-zinc-300"
           title="Configurações do Sistema"
         >
           <Settings className="h-3.5 w-3.5" />
@@ -123,8 +145,145 @@ export function SettingsDialog({
         </DialogHeader>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2 items-stretch">
           
-          {/* COLUNA ESQUERDA: Modelos de Impressão + Parcelamento */}
+          {/* COLUNA ESQUERDA: Campanhas Sazonais + Modelos de Impressão + Parcelamento */}
           <div className="flex flex-col gap-4">
+            {/* Seção Campanhas Sazonais (Assistente de Campanhas) */}
+            <div className={cn(
+              "p-3.5 rounded-xl border transition-all duration-200 shadow-sm space-y-2.5",
+              assistantEnabled
+                ? "bg-zinc-900 text-white border-amber-400/70"
+                : "bg-zinc-50 border-zinc-200"
+            )}>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={cn(
+                    "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
+                    assistantEnabled ? "bg-amber-400 text-zinc-950" : "bg-zinc-200 text-zinc-800"
+                  )}>
+                    <Zap className="h-4 w-4 fill-current" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className={cn("text-sm font-bold leading-tight", assistantEnabled ? "text-white" : "text-zinc-900")}>
+                        Campanhas Sazonais
+                      </h3>
+                      {assistantEnabled && (
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 tracking-wider">
+                          Ativo
+                        </span>
+                      )}
+                    </div>
+                    <p className={cn("text-[0.65rem] font-semibold mt-0.5", assistantEnabled ? "text-zinc-300" : "text-zinc-600")}>
+                      Black / Happy Friday &amp; Campanha 50% (opcional)
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  id="toggle-campaign-assistant"
+                  checked={assistantEnabled}
+                  onCheckedChange={handleToggleAssistant}
+                />
+              </div>
+
+              {assistantEnabled ? (
+                <div className="space-y-2.5 pt-2 border-t border-zinc-700">
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCampaignMode('friday')}
+                      className={cn(
+                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
+                        campaignMode === 'friday'
+                          ? "bg-amber-400 text-zinc-950 shadow-sm"
+                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
+                      )}
+                    >
+                      {campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCampaignMode('50off')}
+                      className={cn(
+                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
+                        campaignMode === '50off'
+                          ? "bg-white text-zinc-950 shadow-sm"
+                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
+                      )}
+                    >
+                      Campanha 50%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCampaignMode('regular')}
+                      className={cn(
+                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
+                        campaignMode === 'regular'
+                          ? "bg-white text-zinc-950 shadow-sm"
+                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
+                      )}
+                    >
+                      Regulares
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">Bandeira</span>
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCampaignBrand('rihappy')}
+                        className={cn(
+                          "px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
+                          campaignBrand === 'rihappy'
+                            ? "bg-amber-400 text-zinc-950 shadow-sm"
+                            : "text-zinc-200 hover:text-white hover:bg-zinc-700"
+                        )}
+                      >
+                        Ri Happy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCampaignBrand('pbkids')}
+                        className={cn(
+                          "px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
+                          campaignBrand === 'pbkids'
+                            ? "bg-white text-zinc-950 shadow-sm"
+                            : "text-zinc-200 hover:text-white hover:bg-zinc-700"
+                        )}
+                      >
+                        PB Kids
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <a
+                      href={CAMPAIGN_SHEET_LINKS.friday.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-[10px] font-bold border border-zinc-700 transition-colors"
+                    >
+                      <span className="truncate">Planilha BF</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                    <a
+                      href={CAMPAIGN_SHEET_LINKS['50off'].url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-[10px] font-bold border border-zinc-700 transition-colors"
+                    >
+                      <span className="truncate">Planilha 50%</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[0.68rem] text-zinc-600 leading-snug">
+                  Desativado por padrão para uso diário. Ative apenas durante campanhas de Black Friday ou 50% OFF.
+                </p>
+              )}
+            </div>
+
             {/* Seção de Modelos Ativos */}
             <div className="p-3.5 rounded-xl border bg-muted/30 border-border shadow-sm space-y-2.5">
               <div>
@@ -309,8 +468,8 @@ export function SettingsDialog({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={importStatus === 'loading'}
                 className={cn(
-                  "w-full font-bold h-9 transition-all",
-                  hasSessionData ? "bg-blue-600 hover:bg-blue-700" : "bg-primary"
+                  "w-full font-bold h-9 transition-all text-white",
+                  hasSessionData ? "bg-blue-600 hover:bg-blue-700" : "bg-zinc-900 hover:bg-zinc-800"
                 )}
               >
                 {importStatus === 'loading' ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processando...</> :
@@ -337,7 +496,7 @@ export function SettingsDialog({
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full h-9 font-bold"
+                  className="w-full h-9 font-bold border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100"
                   onClick={onOpenDatabase}
                 >
                   Abrir Gerenciador de Dados
@@ -349,7 +508,7 @@ export function SettingsDialog({
         </div>
         <DialogFooter>
           <DialogTrigger asChild>
-            <Button onClick={handleSave} className="w-full font-bold">Salvar e Fechar</Button>
+            <Button onClick={handleSave} className="w-full font-bold bg-zinc-900 hover:bg-zinc-800 text-white">Salvar e Fechar</Button>
           </DialogTrigger>
         </DialogFooter>
       </DialogContent>
