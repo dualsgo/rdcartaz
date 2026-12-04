@@ -15,26 +15,11 @@ import { PosterPreviewVitrine } from '@/app/components/poster-preview-vitrine';
 import { PosterPreviewAereo } from '@/app/components/poster-preview-aereo';
 import { PosterPreviewTotem } from '@/app/components/poster-preview-totem';
 import type { PosterData, PosterSettings, PosterType } from '@/app/lib/types';
-import { getPosterFormat, doesItemMatchCampaignMode, getCampaignModeLabel } from '@/app/lib/poster-formats';
+import { getPosterFormat } from '@/app/lib/poster-formats';
 import { cn } from '@/lib/utils';
 
-function getEffectiveMode(settings?: PosterSettings) {
-  return settings?.campaignAssistantEnabled
-    ? (settings?.campaignMode ?? 'friday')
-    : 'regular';
-}
-
-function renderPosterSlot(data: PosterData, slotSize: 'single' | 'a4' | 'a5' | 'a6', settings: PosterSettings) {
-  const mode = getEffectiveMode(settings);
-  if (mode === '50off') {
-    const scaleMap = { single: 'scale(1)', a4: 'scale(1.45)', a5: 'scale(1)', a6: 'scale(0.66)' };
-    return (
-      <div style={{ width: '13.6cm', height: '18.0cm', transform: scaleMap[slotSize], transformOrigin: 'center center', flexShrink: 0 }}>
-        <PosterPreviewHappyFridayA5 {...data} settings={settings} />
-      </div>
-    );
-  }
-  if (mode === 'friday') {
+function renderPosterSlot(data: PosterData, posterType: PosterType, slotSize: 'single' | 'a4' | 'a5' | 'a6', settings: PosterSettings) {
+  if (posterType === 'black-friday') {
     const scaleMap = { single: 'scale(1)', a4: 'scale(2.05)', a5: 'scale(1.32)', a6: 'scale(0.95)' };
     return (
       <div style={{ width: '9.0cm', height: '13.6cm', transform: scaleMap[slotSize], transformOrigin: 'center center', flexShrink: 0 }}>
@@ -68,7 +53,7 @@ export function SinglePosterPreview({
   const [ready, setReady] = useState(false);
   
   // Safety check to prevent crash if dimensions are missing
-  const dims = getPosterFormat(posterType, getEffectiveMode(settings), settings?.campaignBrand).singleDims;
+  const dims = getPosterFormat(posterType, settings?.campaignBrand).singleDims;
   const { w, h } = dims;
 
   // Para o aéreo, o preview mostra apenas a área de conteúdo (75%),
@@ -123,19 +108,6 @@ export function SinglePosterPreview({
           <p className="text-sm font-medium">Busque um produto para ver o cartaz</p>
           <p className="text-xs opacity-60 text-center">Use o campo de busca ao lado para localizar ou cadastrar o produto</p>
         </div>
-      ) : settings?.campaignAssistantEnabled && !doesItemMatchCampaignMode(data.campaign, getEffectiveMode(settings)) ? (
-        <div className="flex flex-col items-center justify-center gap-2 text-center p-6 max-w-sm bg-white/95 rounded-xl border border-red-200 shadow-sm">
-          <p className="text-xs font-black uppercase tracking-tight text-red-700">
-            Item fora da lista selecionada
-          </p>
-          <p className="text-[11px] text-red-800 leading-snug">
-            Este produto não faz parte da lista de{' '}
-            <span className="font-bold">
-              {getCampaignModeLabel(getEffectiveMode(settings), settings?.campaignBrand)}
-            </span>{' '}
-            e não pode ser exibido neste modelo.
-          </p>
-        </div>
       ) : (
         <div
           style={{
@@ -153,9 +125,9 @@ export function SinglePosterPreview({
         >
           {/* Cartaz deslocado para cima para esconder o branco inicial */}
           <div style={{ marginTop: blankOffsetPx > 0 ? `-${blankOffsetPx}px` : undefined, width: '100%', height: `${h}px` }}>
-            {(posterType === 'reliquias' || posterType === 'campanha-a5' || posterType === 'reliquias-a6') && (
+            {(posterType === 'reliquias' || posterType === 'black-friday' || posterType === 'reliquias-a6') && (
               <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {renderPosterSlot(data, 'single', settings)}
+                {renderPosterSlot(data, posterType, 'single', settings)}
               </div>
             )}
             {posterType === 'etiqueta-oficial' && <PosterPreviewEtiquetaOficial {...data} settings={settings} />}
@@ -184,7 +156,7 @@ export function PagePreview({
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
   const totalPages = pages.length;
-  const orientation = getPosterFormat(posterType, getEffectiveMode(settings), settings?.campaignBrand).orientation;
+  const orientation = getPosterFormat(posterType, settings?.campaignBrand).orientation;
   const isPortrait = orientation === 'portrait';
   const targetW = (isPortrait ? 210 : 297) * 3.78;
   const targetH = (isPortrait ? 297 : 210) * 3.78;
@@ -260,11 +232,7 @@ export function PageGrid({
 }) {
   const pageBgClass = 'bg-white';
   const allSlots = Array.from({ length: perPage }).map((_, i) => items[i] || null);
-  const mode = getEffectiveMode(settings);
-  const hasCampaignItem = mode === 'friday' || mode === '50off';
-  const isPortrait =
-    posterType !== 'campanha-a5' &&
-    ((posterType !== 'reliquias' && posterType !== 'reliquias-a6') || hasCampaignItem);
+  const isPortrait = posterType !== 'reliquias' && posterType !== 'reliquias-a6';
 
   // Overlay das perfurações físicas do papel (sempre 16 gôndolas de ponta a ponta + margens)
   const renderPerforations = () => {
@@ -395,50 +363,18 @@ export function PageGrid({
       <div 
         className={cn("w-full h-full relative flex items-center justify-center overflow-hidden", pageBgClass)}
         style={{
-          width: hasCampaignItem ? '210mm' : '297mm',
-          height: hasCampaignItem ? '297mm' : '210mm',
+          width: '297mm',
+          height: '210mm',
           boxSizing: 'border-box',
         }}
       >
-        {d && renderPosterSlot(d, 'a4', settings)}
+        {d && renderPosterSlot(d, posterType, 'a4', settings)}
       </div>
     );
   }
 
-  // Campanha A5 (2 cartazes por folha A4 paisagem)
-  if (posterType === 'campanha-a5') {
-    return (
-      <div 
-        className={cn("w-full h-full relative", pageBgClass)}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(2, 13.6cm)',
-          gridTemplateRows: '18.0cm',
-          gap: '5mm',
-          justifyContent: 'center',
-          alignContent: 'center',
-          paddingTop: '15mm',
-          paddingBottom: '15mm',
-          paddingLeft: '10mm',
-          paddingRight: '10mm',
-          boxSizing: 'border-box',
-        }}
-      >
-        {allSlots.map((d, i) => (
-          <div 
-            key={i} 
-            className="flex items-center justify-center overflow-hidden box-border print:border-none"
-            style={{ width: '13.6cm', height: '18.0cm' }}
-          >
-            {d && renderPosterSlot(d, 'a5', settings)}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  // A6 Vertical para campanhas (4 cartazes por folha A4 retrato)
-  if (posterType === 'reliquias-a6' && hasCampaignItem) {
+  // Black Friday / Happy Friday / Best Friday (4 cartazes por folha A4 retrato)
+  if (posterType === 'black-friday') {
     return (
       <div 
         className={cn("w-full h-full relative", pageBgClass)}
@@ -461,7 +397,7 @@ export function PageGrid({
             className="flex items-center justify-center overflow-hidden box-border print:border-none"
             style={{ width: '9.0cm', height: '13.6cm' }}
           >
-            {d && renderPosterSlot(d, 'a6', settings)}
+            {d && renderPosterSlot(d, posterType, 'a6', settings)}
           </div>
         ))}
         {renderPerforations()}

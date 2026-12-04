@@ -34,11 +34,9 @@ export function SettingsDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [maxInstallments, setMaxInstallments] = useState(settings.maxInstallments.toString());
   const [minAmount, setMinAmount] = useState(settings.minInstallmentAmount.toString());
-  const [assistantEnabled, setAssistantEnabled] = useState(Boolean(settings.campaignAssistantEnabled));
-  const [campaignMode, setCampaignMode] = useState<CampaignMode>(settings.campaignMode ?? 'friday');
-  const [campaignBrand, setCampaignBrand] = useState<'rihappy' | 'pbkids'>(settings.campaignBrand ?? 'rihappy');
   const [enabledFormats, setEnabledFormats] = useState<EnabledFormats>({
     posters: settings.enabledFormats?.posters !== false,
+    friday: settings.enabledFormats?.friday === true,
     gondola: settings.enabledFormats?.gondola === true,
     vitrine: settings.enabledFormats?.vitrine === true,
   });
@@ -46,11 +44,9 @@ export function SettingsDialog({
   useEffect(() => {
     setMaxInstallments(settings.maxInstallments.toString());
     setMinAmount(settings.minInstallmentAmount.toString());
-    setAssistantEnabled(Boolean(settings.campaignAssistantEnabled));
-    setCampaignMode(settings.campaignMode ?? 'friday');
-    setCampaignBrand(settings.campaignBrand ?? 'rihappy');
     setEnabledFormats({
       posters: settings.enabledFormats?.posters !== false,
+      friday: settings.enabledFormats?.friday === true,
       gondola: settings.enabledFormats?.gondola === true,
       vitrine: settings.enabledFormats?.vitrine === true,
     });
@@ -63,33 +59,15 @@ export function SettingsDialog({
       ...settings,
       maxInstallments: parsedMax,
       minInstallmentAmount: 29.99,
-      campaignAssistantEnabled: assistantEnabled,
-      campaignMode,
-      campaignBrand,
       enabledFormats,
       ...overrides,
     };
   };
 
-  const handleToggleAssistant = (checked: boolean) => {
-    setAssistantEnabled(checked);
-    onSave(buildSettingsPayload({ campaignAssistantEnabled: checked }));
-  };
-
-  const handleSelectCampaignMode = (mode: CampaignMode) => {
-    setCampaignMode(mode);
-    onSave(buildSettingsPayload({ campaignMode: mode }));
-  };
-
-  const handleSelectCampaignBrand = (brand: 'rihappy' | 'pbkids') => {
-    setCampaignBrand(brand);
-    onSave(buildSettingsPayload({ campaignBrand: brand }));
-  };
-
   const handleToggleFormat = (key: keyof EnabledFormats, checked: boolean) => {
     const next: EnabledFormats = { ...enabledFormats, [key]: checked };
-    // Garante que pelo menos um grupo de modelos permaneça ativo
-    if (!next.posters && !next.gondola && !next.vitrine) return;
+    // Garante que pelo menos um modelo permaneça ativo
+    if (!next.posters && !next.friday && !next.gondola && !next.vitrine) return;
     setEnabledFormats(next);
     onSave(buildSettingsPayload({ enabledFormats: next }));
   };
@@ -145,158 +123,21 @@ export function SettingsDialog({
         </DialogHeader>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2 items-stretch">
           
-          {/* COLUNA ESQUERDA: Campanhas Sazonais + Modelos de Impressão + Parcelamento */}
+          {/* COLUNA ESQUERDA: Modelos de Impressão + Parcelamento */}
           <div className="flex flex-col gap-4">
-            {/* Seção Campanhas Sazonais (Assistente de Campanhas) */}
-            <div className={cn(
-              "p-3.5 rounded-xl border transition-all duration-200 shadow-sm space-y-2.5",
-              assistantEnabled
-                ? "bg-zinc-900 text-white border-amber-400/70"
-                : "bg-zinc-50 border-zinc-200"
-            )}>
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={cn(
-                    "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
-                    assistantEnabled ? "bg-amber-400 text-zinc-950" : "bg-zinc-200 text-zinc-800"
-                  )}>
-                    <Zap className="h-4 w-4 fill-current" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className={cn("text-sm font-bold leading-tight", assistantEnabled ? "text-white" : "text-zinc-900")}>
-                        Campanhas Sazonais
-                      </h3>
-                      {assistantEnabled && (
-                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 tracking-wider">
-                          Ativo
-                        </span>
-                      )}
-                    </div>
-                    <p className={cn("text-[0.65rem] font-semibold mt-0.5", assistantEnabled ? "text-zinc-300" : "text-zinc-600")}>
-                      Black / Happy Friday &amp; Campanha 50% (opcional)
-                    </p>
-                  </div>
-                </div>
-                <Switch
-                  id="toggle-campaign-assistant"
-                  checked={assistantEnabled}
-                  onCheckedChange={handleToggleAssistant}
-                />
-              </div>
-
-              {assistantEnabled ? (
-                <div className="space-y-2.5 pt-2 border-t border-zinc-700">
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-zinc-800">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectCampaignMode('friday')}
-                      className={cn(
-                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
-                        campaignMode === 'friday'
-                          ? "bg-amber-400 text-zinc-950 shadow-sm"
-                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
-                      )}
-                    >
-                      {campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectCampaignMode('50off')}
-                      className={cn(
-                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
-                        campaignMode === '50off'
-                          ? "bg-white text-zinc-950 shadow-sm"
-                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
-                      )}
-                    >
-                      Campanha 50%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectCampaignMode('regular')}
-                      className={cn(
-                        "px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
-                        campaignMode === 'regular'
-                          ? "bg-white text-zinc-950 shadow-sm"
-                          : "text-zinc-200 hover:text-white hover:bg-zinc-700"
-                      )}
-                    >
-                      Regulares
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">Bandeira</span>
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCampaignBrand('rihappy')}
-                        className={cn(
-                          "px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
-                          campaignBrand === 'rihappy'
-                            ? "bg-amber-400 text-zinc-950 shadow-sm"
-                            : "text-zinc-200 hover:text-white hover:bg-zinc-700"
-                        )}
-                      >
-                        Ri Happy
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCampaignBrand('pbkids')}
-                        className={cn(
-                          "px-2.5 py-1 rounded-md text-[10px] font-black uppercase tracking-tight transition-all",
-                          campaignBrand === 'pbkids'
-                            ? "bg-white text-zinc-950 shadow-sm"
-                            : "text-zinc-200 hover:text-white hover:bg-zinc-700"
-                        )}
-                      >
-                        PB Kids
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <a
-                      href={CAMPAIGN_SHEET_LINKS.friday.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-[10px] font-bold border border-zinc-700 transition-colors"
-                    >
-                      <span className="truncate">Planilha BF</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                    <a
-                      href={CAMPAIGN_SHEET_LINKS['50off'].url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-[10px] font-bold border border-zinc-700 transition-colors"
-                    >
-                      <span className="truncate">Planilha 50%</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[0.68rem] text-zinc-600 leading-snug">
-                  Desativado por padrão para uso diário. Ative apenas durante campanhas de Black Friday ou 50% OFF.
-                </p>
-              )}
-            </div>
-
             {/* Seção de Modelos Ativos */}
-            <div className="p-3.5 rounded-xl border bg-muted/30 border-border shadow-sm space-y-2.5">
+            <div className="p-3.5 rounded-xl border bg-zinc-50 border-zinc-200 shadow-sm space-y-2.5">
               <div>
-                <h3 className="text-sm font-bold text-gray-900 leading-tight">Modelos de Impressão</h3>
-                <p className="text-[0.68rem] text-muted-foreground mt-0.5">
+                <h3 className="text-sm font-bold text-zinc-900 leading-tight">Modelos de Impressão</h3>
+                <p className="text-[0.68rem] text-zinc-600 mt-0.5">
                   Ative ou oculte os formatos exibidos no seletor principal.
                 </p>
               </div>
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-border/60">
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-zinc-200">
                   <div className="min-w-0">
-                    <span className="block text-xs font-bold text-gray-900">Cartazes (A4 / A5 / A6)</span>
-                    <span className="block text-[0.65rem] text-muted-foreground">Relíquias e campanhas</span>
+                    <span className="block text-xs font-bold text-zinc-900">Cartazes Tradicionais (A4 / A6)</span>
+                    <span className="block text-[0.65rem] text-zinc-600">Relíquias da Diversão</span>
                   </div>
                   <Switch
                     id="toggle-format-posters"
@@ -304,10 +145,21 @@ export function SettingsDialog({
                     onCheckedChange={(checked) => handleToggleFormat('posters', checked)}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-border/60">
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-zinc-200">
                   <div className="min-w-0">
-                    <span className="block text-xs font-bold text-gray-900">Etiqueta Gôndola (16/folha)</span>
-                    <span className="block text-[0.65rem] text-muted-foreground">Etiquetas de gôndola 90×34mm</span>
+                    <span className="block text-xs font-bold text-zinc-900">Cartaz Happy / Best Friday (A6V)</span>
+                    <span className="block text-[0.65rem] text-zinc-600">Modelo sazonal 4 por folha (Ri Happy / PB Kids)</span>
+                  </div>
+                  <Switch
+                    id="toggle-format-friday"
+                    checked={enabledFormats.friday === true}
+                    onCheckedChange={(checked) => handleToggleFormat('friday', checked)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-zinc-200">
+                  <div className="min-w-0">
+                    <span className="block text-xs font-bold text-zinc-900">Etiqueta Gôndola (16/folha)</span>
+                    <span className="block text-[0.65rem] text-zinc-600">Etiquetas de gôndola 90×34mm</span>
                   </div>
                   <Switch
                     id="toggle-format-gondola"
@@ -315,10 +167,10 @@ export function SettingsDialog({
                     onCheckedChange={(checked) => handleToggleFormat('gondola', checked)}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-border/60">
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-zinc-200">
                   <div className="min-w-0">
-                    <span className="block text-xs font-bold text-gray-900">Etiqueta Vitrine (16/folha)</span>
-                    <span className="block text-[0.65rem] text-muted-foreground">Etiquetas de vitrine 90×34mm</span>
+                    <span className="block text-xs font-bold text-zinc-900">Etiqueta Vitrine (16/folha)</span>
+                    <span className="block text-[0.65rem] text-zinc-600">Etiquetas de vitrine 90×34mm</span>
                   </div>
                   <Switch
                     id="toggle-format-vitrine"

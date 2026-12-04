@@ -16,8 +16,8 @@ import {
   Tag,
   Zap
 } from 'lucide-react';
-import type { PosterData, PosterType, CampaignMode } from '@/app/lib/types';
-import { getPosterFormat, getCampaignKind } from '@/app/lib/poster-formats';
+import type { PosterData, PosterType } from '@/app/lib/types';
+import { getPosterFormat } from '@/app/lib/poster-formats';
 import { cn } from '@/lib/utils';
 
 /* ─────────────────────────── SheetGlyph ─────────────────────────── */
@@ -52,8 +52,8 @@ function SheetGlyph({ perPage, filled, orientation }: { perPage: number; filled:
 
 /* ─────────────────────────── SheetOccupancy ─────────────────────────── */
 // Ocupação da folha atual, calculada a partir das páginas reais de impressão
-export function SheetOccupancy({ printPages, posterType, campaignMode, campaignBrand }: { printPages: PosterData[][]; posterType: PosterType; campaignMode?: CampaignMode; campaignBrand?: 'rihappy' | 'pbkids' }) {
-  const fmt = getPosterFormat(posterType, campaignMode ?? 'regular', campaignBrand);
+export function SheetOccupancy({ printPages, posterType, campaignBrand }: { printPages: PosterData[][]; posterType: PosterType; campaignBrand?: 'rihappy' | 'pbkids' }) {
+  const fmt = getPosterFormat(posterType, campaignBrand);
   const perPage = fmt.perPage;
   const totalSheets = printPages.length;
   const filled = totalSheets > 0 ? printPages[totalSheets - 1].length : 0;
@@ -123,8 +123,6 @@ type QueuePanelProps = {
   availableSuppliers?: string[];
   hasStockData?: boolean;
   onResetFilters?: () => void;
-  happyFridayEnabled?: boolean;
-  campaignMode?: CampaignMode;
   campaignBrand?: 'rihappy' | 'pbkids';
   className?: string;
 };
@@ -158,18 +156,12 @@ export function QueuePanel({
   availableSuppliers = [],
   hasStockData = false,
   onResetFilters,
-  happyFridayEnabled = false,
-  campaignMode = 'regular',
   campaignBrand,
   className,
 }: QueuePanelProps) {
   const [showFilters, setShowFilters] = useState(false);
   const hiddenCount = queue.length - filteredQueue.length;
   const totalUnits = filteredQueue.reduce((acc, item) => acc + (item.quantity || 1), 0);
-  const totalHappyFridayInQueue = useMemo(
-    () => (happyFridayEnabled ? queue.filter(i => i.campaign === 'ESQUENTA_BLACK').length : 0),
-    [happyFridayEnabled, queue]
-  );
   const offerCountInQueue = useMemo(
     () => queue.filter(i => i.posterSubType === 'offer').length,
     [queue]
@@ -392,7 +384,7 @@ export function QueuePanel({
         </div>
       )}
 
-      <SheetOccupancy printPages={printPages} posterType={posterType} campaignMode={campaignMode} campaignBrand={campaignBrand} />
+      <SheetOccupancy printPages={printPages} posterType={posterType} campaignBrand={campaignBrand} />
 
       {/* ── Lista de Itens do Lote ── */}
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
@@ -430,8 +422,6 @@ export function QueuePanel({
 
                 const showHeader = startPage !== lastPage;
                 lastPage = startPage;
-                const itemCampaignKind = getCampaignKind(item.campaign);
-                const isHappyFriday = itemCampaignKind !== null;
 
                 return (
                   <React.Fragment key={index}>
@@ -469,7 +459,6 @@ export function QueuePanel({
                       className={cn(
                         'flex items-center gap-3 px-4 py-2.5 hover:bg-white transition-colors group border-b border-border/30 last:border-b-0 relative cursor-pointer outline-none',
                         'focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                        isHappyFriday && selectedIndex !== realIndex && 'bg-amber-50/35 hover:bg-amber-50/60 border-l-2 border-l-amber-500',
                         selectedIndex === realIndex && 'bg-primary/5 border-l-2 border-l-primary'
                       )}
                       title="Clique para visualizar · Del remove · +/- altera quantidade"
@@ -513,26 +502,8 @@ export function QueuePanel({
                           )}
                         </p>
 
-                        {/* Badges de Campanha, Estoque e Fornecedor */}
+                        {/* Badges de Estoque e Fornecedor */}
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                          {itemCampaignKind === '50off' && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.2 rounded bg-zinc-900 text-amber-400 border border-amber-400/40 uppercase tracking-tight"
-                              title="Produto participante da Campanha 50% OFF"
-                            >
-                              <Zap className="h-2.5 w-2.5 fill-amber-400" />
-                              50% OFF
-                            </span>
-                          )}
-                          {itemCampaignKind === 'friday' && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-400 text-zinc-950 border border-zinc-900/20 uppercase tracking-tight"
-                              title={`Produto participante da campanha ${campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}`}
-                            >
-                              <Zap className="h-2.5 w-2.5 fill-zinc-950" />
-                              {campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
-                            </span>
-                          )}
                           {item.stock !== undefined && item.stock !== null && (
                             <span
                               className={cn(

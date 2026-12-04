@@ -12,8 +12,8 @@ import { SettingsDialog } from '@/app/components/settings-dialog';
 import { ImportModal } from '@/app/components/import-modal';
 import { AutomationModal } from '@/app/components/automation-modal';
 import { SecurityModal } from '@/app/components/security-modal';
-import type { PosterData, PosterSettings, PosterType, CampaignMode } from '@/app/lib/types';
-import { POSTER_FORMATS, VISIBLE_FORMATS, getPosterFormat, getVisibleFormats, getCampaignKind, isOfferOnlyFormat, doesItemMatchCampaignMode, getCampaignModeLabel, CAMPAIGN_SHEET_LINKS } from '@/app/lib/poster-formats';
+import type { PosterData, PosterSettings, PosterType } from '@/app/lib/types';
+import { POSTER_FORMATS, VISIBLE_FORMATS, getPosterFormat, getVisibleFormats, isOfferOnlyFormat } from '@/app/lib/poster-formats';
 import { useToast } from '@/hooks/use-toast';
 import { parseProductCSV, parseProductExcel, parsePrice, cleanSupplierName } from '@/app/lib/poster-utils';
 import { useHotkeys } from '@/hooks/use-hotkeys';
@@ -62,11 +62,8 @@ export default function Home() {
   const [settings, setSettings] = useState<PosterSettings>({
     maxInstallments: 10,
     minInstallmentAmount: 29.99,
-    happyFridayEnabled: false,
     campaignBrand: 'rihappy',
-    campaignMode: 'friday',
-    campaignAssistantEnabled: false,
-    enabledFormats: { posters: true, gondola: false, vitrine: false },
+    enabledFormats: { posters: true, friday: false, gondola: false, vitrine: false },
   });
 
   const [sessionProducts, setSessionProducts] = useState<Record<string, any>>({});
@@ -203,45 +200,10 @@ export default function Home() {
 
   const { toast } = useToast();
 
-  const saveSettings = (newSettings: PosterSettings, preserveCurrent = false) => {
-    const prevAssistant = Boolean(settings.campaignAssistantEnabled);
-    const nextAssistant = Boolean(newSettings.campaignAssistantEnabled);
-    const prevEffectiveMode = prevAssistant ? (settings.campaignMode ?? 'friday') : 'regular';
-    const nextEffectiveMode = nextAssistant ? (newSettings.campaignMode ?? 'friday') : 'regular';
-
+  const saveSettings = (newSettings: PosterSettings) => {
     setSettings(newSettings);
     localStorage.setItem('poster-settings', JSON.stringify(newSettings));
     localStorage.setItem('poster-settings-v2', JSON.stringify(newSettings));
-
-    if (!prevAssistant && nextAssistant) {
-      setSecurityModal({
-        isOpen: true,
-        type: 'warning',
-        title: 'Assistente de Campanhas Ativado',
-        message: 'Com o Assistente ativo, o lote carregado é filtrado por lista (Happy/Best Friday, Campanha 50% ou Regulares). Ao digitar um código avulso, o sistema identifica automaticamente em qual lista ele se enquadra e exibe apenas os modelos válidos para aquele item.',
-        links: [
-          CAMPAIGN_SHEET_LINKS.friday,
-          CAMPAIGN_SHEET_LINKS['50off'],
-        ],
-        confirmText: 'ENTENDI',
-      });
-    }
-
-    if (!preserveCurrent && prevEffectiveMode !== nextEffectiveMode && nextAssistant) {
-      if (isProductReady && !doesItemMatchCampaignMode(currentPoster.campaign, nextEffectiveMode)) {
-        setCurrentPoster(initialPosterData());
-        setIsProductReady(false);
-        setSelectedQueueIndex(null);
-        setFormKey(k => k + 1);
-        toast({
-          variant: 'destructive',
-          title: 'Item não faz parte desta lista',
-          description: `O produto selecionado foi ocultado porque não pertence a ${getCampaignModeLabel(nextEffectiveMode, newSettings.campaignBrand)}.`,
-        });
-      } else if (selectedQueueIndex !== null && queue[selectedQueueIndex] && !doesItemMatchCampaignMode(queue[selectedQueueIndex].campaign, nextEffectiveMode)) {
-        setSelectedQueueIndex(null);
-      }
-    }
   };
 
   const handleImportSessionData = async (items: any[]) => {
@@ -291,20 +253,16 @@ export default function Home() {
     setContinuousScan(false);
   };
 
-  const assistantEnabled = Boolean(settings.campaignAssistantEnabled);
-  const campaignMode: CampaignMode = assistantEnabled
-    ? (settings.campaignMode ?? 'friday')
-    : 'regular';
-  const currentFormat = getPosterFormat(posterType, campaignMode, settings.campaignBrand);
+  const currentFormat = getPosterFormat(posterType, settings.campaignBrand);
   const perPage = currentFormat.perPage;
   const orientation = currentFormat.orientation;
 
   useEffect(() => {
-    const visible = getVisibleFormats(campaignMode, settings.enabledFormats);
+    const visible = getVisibleFormats(settings.enabledFormats, settings.campaignBrand);
     if (visible.length > 0 && !visible.some(f => f.id === posterType)) {
       setPosterType(visible[0].id);
     }
-  }, [posterType, campaignMode, settings.enabledFormats]);
+  }, [posterType, settings.enabledFormats, settings.campaignBrand]);
 
   const [queueSort, setQueueSort] = useState<'stock-desc' | 'stock-asc' | 'discount-desc' | 'price-asc' | 'price-desc' | 'name-asc' | 'none'>('stock-desc');
   const [subTypeGroup, setSubTypeGroup] = useState<'offer-first' | 'normal-first' | 'none'>('offer-first');
@@ -355,16 +313,6 @@ export default function Home() {
       });
     }
 
-    if (assistantEnabled) {
-      if (campaignMode === '50off') {
-        result = result.filter(item => getCampaignKind(item.campaign) === '50off');
-      } else if (campaignMode === 'friday') {
-        result = result.filter(item => getCampaignKind(item.campaign) === 'friday');
-      } else {
-        result = result.filter(item => getCampaignKind(item.campaign) === null);
-      }
-    }
-
     if (queueSort !== 'none') {
       result.sort((a, b) => {
         if (queueSort === 'stock-desc') return (b.stock || 0) - (a.stock || 0);
@@ -389,7 +337,7 @@ export default function Home() {
     }
 
     return result;
-  }, [queue, queueFilter, supplierFilter, stockFilter, priceRangeFilter, assistantEnabled, campaignMode, queueSort, subTypeGroup]);
+  }, [queue, queueFilter, supplierFilter, stockFilter, priceRangeFilter, queueSort, subTypeGroup]);
 
   // Expande a fila considerando as quantidades de cada item para impressão
   const expandedQueue = useMemo(() => {
@@ -465,8 +413,7 @@ export default function Home() {
   const handlePosterTypeChange = (newType: PosterType) => {
     setPosterType(newType);
     if (isProductReady || (currentPoster.description && currentPoster.description !== 'DESCRIÇÃO DO PRODUTO')) {
-      const format = getPosterFormat(newType);
-      const forceOffer = isOfferOnlyFormat(newType, settings.happyFridayEnabled);
+      const forceOffer = isOfferOnlyFormat(newType);
       setCurrentPoster(prev => ({
         ...prev,
         posterSubType: forceOffer ? 'offer' : prev.posterSubType,
@@ -671,7 +618,7 @@ export default function Home() {
     };
 
     // Alt+1 até Alt+N para trocar formato de impressão
-    getVisibleFormats(campaignMode, settings.enabledFormats).forEach((fmt, idx) => {
+    getVisibleFormats(settings.enabledFormats, settings.campaignBrand).forEach((fmt, idx) => {
       map[`alt+${idx + 1}`] = (e) => {
         e.preventDefault();
         handlePosterTypeChange(fmt.id);
@@ -721,15 +668,10 @@ export default function Home() {
 
           let filtered: any[] = [];
           if (importMode === 'offer') {
-            if (campaignMode === '50off') {
-              // Na campanha 50%, nem todos os itens estão em oferta DE/POR
+            filtered = imported.filter((item: any) => item.posterSubType === 'offer');
+            // Se o arquivo tiver apenas produtos sem preço DE, carrega todos como ofertas
+            if (filtered.length === 0 && imported.length > 0) {
               filtered = imported;
-            } else {
-              filtered = imported.filter((item: any) => item.posterSubType === 'offer');
-              // Se o arquivo tiver apenas produtos sem preço DE, carrega todos como ofertas
-              if (filtered.length === 0 && imported.length > 0) {
-                filtered = imported;
-              }
             }
           } else {
             // No modo "Gerar Etiquetas (Branco)", aproveita todos os itens do relatório (inclusive os que estão em promoção no Sem Giro),
@@ -786,12 +728,12 @@ export default function Home() {
               setPriceRangeFilter('all');
               setCampaignFilter('all');
               setQueue(prev => clearFirst ? [...filtered] : [...prev, ...filtered]);
-              setQueueFilter(settings.happyFridayEnabled ? 'all' : (importMode === 'offer' ? 'offer' : 'normal'));
+              setQueueFilter(importMode === 'offer' ? 'offer' : 'normal');
               setImportCount(filtered.length);
               setImportStatus('success');
               setPreviewMode('page'); 
               
-              if (!settings.happyFridayEnabled && importMode === 'normal' && (posterType === 'reliquias' || posterType === 'reliquias-a6')) {
+              if (importMode === 'normal' && (posterType === 'reliquias' || posterType === 'reliquias-a6' || posterType === 'black-friday')) {
                 setPosterType('etiqueta-oficial');
               }
             };
@@ -872,7 +814,7 @@ export default function Home() {
         onImportSessionData={handleImportSessionData}
         onClearSessionData={handleClearSessionData}
         hasSessionData={hasSessionData}
-        happyFridayEnabled={!!settings.happyFridayEnabled}
+        happyFridayEnabled={false}
       />
       <AutomationModal 
         isOpen={showAutomation} 
@@ -946,16 +888,6 @@ export default function Home() {
                 PB Kids
               </button>
             </div>
-
-            {assistantEnabled && (
-              <div
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight bg-zinc-900 text-amber-400 border border-amber-400/50 shrink-0 shadow-sm"
-                title="Modo sazonal ativo — altere ou desative em Configurações"
-              >
-                <Zap className="h-3 w-3 fill-amber-400 text-amber-400" />
-                <span>{getCampaignModeLabel(campaignMode, settings.campaignBrand)}</span>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1029,7 +961,6 @@ export default function Home() {
               <FormatSelector 
                 value={posterType} 
                 onChange={handlePosterTypeChange} 
-                campaignMode={campaignMode}
                 campaignBrand={settings.campaignBrand}
                 enabledFormats={settings.enabledFormats}
               />
@@ -1048,7 +979,6 @@ export default function Home() {
                 onImportBatch={() => setShowAutomation(true)}
                 sessionProducts={sessionProducts}
                 onAutoAdd={handleAutoAdd}
-                onAutoDetectMode={(mode) => saveSettings({ ...settings, campaignAssistantEnabled: true, campaignMode: mode }, true)}
                 onSubmit={handleAddToQueue}
                 continuousScan={continuousScan}
                 onContinuousScanChange={handleContinuousScanChange}
@@ -1134,7 +1064,6 @@ export default function Home() {
               onCampaignFilterChange={setCampaignFilter}
               availableSuppliers={availableSuppliers}
               hasStockData={hasStockData}
-              campaignMode={campaignMode}
               campaignBrand={settings.campaignBrand}
               onResetFilters={() => {
                 setSupplierFilter('all');
@@ -1290,7 +1219,6 @@ export default function Home() {
                 onCampaignFilterChange={setCampaignFilter}
                 availableSuppliers={availableSuppliers}
                 hasStockData={hasStockData}
-                campaignMode={campaignMode}
                 campaignBrand={settings.campaignBrand}
                 onResetFilters={() => {
                   setSupplierFilter('all');

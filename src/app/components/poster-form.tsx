@@ -6,12 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Kbd } from '@/components/ui/kbd';
-import type { PosterData, PosterType, PosterSettings, CampaignMode } from '@/app/lib/types';
+import type { PosterData, PosterType, PosterSettings } from '@/app/lib/types';
 import { calculateInstallments } from '@/app/lib/poster-utils';
-import { isOfferOnlyFormat, doesItemMatchCampaignMode, getCampaignKind, getCampaignModeLabel, CAMPAIGN_SHEET_LINKS } from '@/app/lib/poster-formats';
+import { isOfferOnlyFormat } from '@/app/lib/poster-formats';
 
 import { cn, isTouchDevice } from '@/lib/utils';
-import { Loader2, CheckCircle2, XCircle, Search, RotateCcw, Info, Camera, Sparkles, ScanBarcode, Zap, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Loader2, CheckCircle2, XCircle, Search, RotateCcw, Info, Camera, Sparkles, ScanBarcode } from 'lucide-react';
 import { BarcodeScanner, type ScanStatus } from './barcode-scanner';
 
 function centsToDisplay(cents: number): string {
@@ -97,7 +97,6 @@ type PosterFormProps = {
   onContinuousScanChange?: (value: boolean) => void;
   /** Foca a busca ao montar (ignorado em dispositivos touch) */
   autoFocus?: boolean;
-  onAutoDetectMode?: (mode: CampaignMode) => void;
 };
 
 /* Leitores de código de barras USB (HID) "digitam" muito mais rápido que um humano. */
@@ -160,7 +159,7 @@ type ProductPayload = {
 export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function PosterForm(
   {
     data, setData, posterType, settings, onLookupStatusChange, onImportBatch, sessionProducts,
-    onAutoAdd, onSubmit, continuousScan = false, onContinuousScanChange, autoFocus = false, onAutoDetectMode,
+    onAutoAdd, onSubmit, continuousScan = false, onContinuousScanChange, autoFocus = false,
   },
   ref
 ) {
@@ -198,10 +197,6 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
   }, []);
 
   const [showWarning, setShowWarning] = useState(false);
-  const [autoDetectedInfo, setAutoDetectedInfo] = useState<{
-    mode: CampaignMode;
-    description: string;
-  } | null>(null);
   const [isManualMode, setIsManualMode] = useState(false);
   const [manualDescription, setManualDescription] = useState('');
   const [manualCode, setManualCode] = useState('');
@@ -224,17 +219,12 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
     setData(prev => ({ ...prev, priceFrom: priceFrom.display }));
   }, [priceFrom.display, setData]);
   
-  const assistantEnabled = Boolean(settings.campaignAssistantEnabled);
-  const effectiveCampaignMode: CampaignMode = assistantEnabled
-    ? (settings.campaignMode ?? 'friday')
-    : 'regular';
-
   // Força o tipo 'oferta' para modelos que não possuem 'preço normal'
   useEffect(() => {
-    if (isOfferOnlyFormat(posterType, effectiveCampaignMode)) {
+    if (isOfferOnlyFormat(posterType)) {
       setData(prev => ({ ...prev, posterSubType: 'offer' }));
     }
-  }, [posterType, effectiveCampaignMode, setData]);
+  }, [posterType, setData]);
   
   // Automatização inteligente do parcelamento
   useEffect(() => {
@@ -351,7 +341,6 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
     setLookupStatus('idle');
     setIsManualMode(false);
     setShowWarning(false);
-    setAutoDetectedInfo(null);
 
     if (autoScanTimer.current) {
       clearTimeout(autoScanTimer.current);
@@ -413,9 +402,8 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
         category:  produto.category  ?? '',
         offerValidityStart: produto.offerValidityStart || data.offerValidityStart,
         offerValidity:      produto.offerValidity      || data.offerValidity,
-        // Formatos só-oferta (Relíquias/Totem) nunca podem virar "normal",
-        // exceto quando o modo Happy Friday está ativo (permite cartaz de preço regular ou oferta).
-        posterSubType: isOfferOnlyFormat(posterType, effectiveCampaignMode)
+        // Formatos só-oferta (Relíquias/Totem/Black Friday) nunca podem virar "normal".
+        posterSubType: isOfferOnlyFormat(posterType)
           ? 'offer'
           : hasPriceFrom ? 'offer' : (produto.priceFor ? 'normal' : data.posterSubType),
         paymentOption: payOption,
@@ -424,18 +412,6 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
 
     const applyFound = (produto: ProductPayload): PosterData => {
       const foundData = buildFoundData(produto);
-      if (assistantEnabled) {
-        const kind = getCampaignKind(foundData.campaign);
-        const detectedMode: CampaignMode = kind === 'friday' ? 'friday' : kind === '50off' ? '50off' : 'regular';
-        if (detectedMode !== effectiveCampaignMode) {
-          onAutoDetectMode?.(detectedMode);
-          setAutoDetectedInfo({ mode: detectedMode, description: foundData.description });
-        } else {
-          setAutoDetectedInfo(null);
-        }
-      } else {
-        setAutoDetectedInfo(null);
-      }
 
       setData(foundData);
       if (produto.priceFrom) priceFrom.setValue(produto.priceFrom);
@@ -690,9 +666,7 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
                 role="listbox"
                 className="absolute z-50 w-full mt-1 bg-white border rounded-lg shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-100"
               >
-                {suggestions.map((s, i) => {
-                  const sKind = getCampaignKind(s.campaign);
-                  return (
+                {suggestions.map((s, i) => (
                     <button
                       key={s.key}
                       id={`suggestion-${i}`}
@@ -702,7 +676,6 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
                       tabIndex={-1}
                       className={cn(
                         'w-full text-left px-4 py-2.5 border-b last:border-0 flex flex-col transition-colors',
-                        sKind && 'border-l-2 border-l-amber-400 bg-amber-50/30',
                         i === activeSuggestion ? 'bg-primary/5' : 'hover:bg-gray-50'
                       )}
                       onMouseEnter={() => setActiveSuggestion(i)}
@@ -710,49 +683,14 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-gray-900">{s.key}</span>
-                        {sKind === 'friday' && (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 tracking-tight shrink-0">
-                            <Zap className="h-2.5 w-2.5 fill-zinc-950" />
-                            {settings.campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
-                          </span>
-                        )}
-                        {sKind === '50off' && (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-amber-400 border border-amber-400/40 tracking-tight shrink-0">
-                            <Zap className="h-2.5 w-2.5 fill-amber-400" />
-                            50% OFF
-                          </span>
-                        )}
                       </div>
                       <span className="text-xs text-gray-500 uppercase truncate">{s.description}</span>
                     </button>
-                  );
-                })}
+                ))}
               </div>
             )}
           </div>
         </div>
-
-        {autoDetectedInfo && (
-          <div className="bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2 animate-in fade-in duration-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <Zap className="h-3.5 w-3.5 text-amber-600 fill-amber-500 shrink-0" />
-              <p className="text-[11px] text-amber-900 leading-snug truncate">
-                Enquadrado automaticamente em{' '}
-                <span className="font-black">{getCampaignModeLabel(autoDetectedInfo.mode, settings.campaignBrand)}</span>
-              </p>
-            </div>
-            {(autoDetectedInfo.mode === 'friday' || autoDetectedInfo.mode === '50off') && (
-              <a
-                href={CAMPAIGN_SHEET_LINKS[autoDetectedInfo.mode].url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[10px] font-bold text-amber-800 hover:underline inline-flex items-center gap-1 shrink-0"
-              >
-                Planilha <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            )}
-          </div>
-        )}
 
         {showWarning && (
           <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
@@ -871,27 +809,10 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
             </p>
           </div>
         ) : lookupStatus === 'found' ? (
-          <div className={cn(
-            "px-3 py-2.5 rounded-lg flex items-center justify-between border transition-colors",
-            getCampaignKind(data.campaign)
-              ? "bg-amber-50/50 border-amber-300/80 border-l-4 border-l-zinc-900"
-              : "bg-green-50/50 border-green-100"
-          )}>
+          <div className="px-3 py-2.5 rounded-lg flex items-center justify-between border transition-colors bg-green-50/50 border-green-100">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
                 <p className="text-[10px] font-black text-green-700 uppercase tracking-tighter">Produto Selecionado</p>
-                {getCampaignKind(data.campaign) === '50off' && (
-                  <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-900 text-amber-400 border border-amber-400/40 tracking-tight">
-                    <Zap className="h-2.5 w-2.5 fill-amber-400" />
-                    50% OFF
-                  </span>
-                )}
-                {getCampaignKind(data.campaign) === 'friday' && (
-                  <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 border border-zinc-900/20 tracking-tight">
-                    <Zap className="h-2.5 w-2.5 fill-zinc-950" />
-                    {settings.campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday'}
-                  </span>
-                )}
               </div>
               <h3 className="font-bold text-gray-900 truncate uppercase leading-none mb-1 text-sm">{data.description}</h3>
               <p className="text-[10px] text-green-600 font-mono">SAP: {data.code || '-'} | EAN: {data.ean || '-'}</p>
@@ -967,7 +888,7 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
              <Label className="font-bold text-gray-900 uppercase tracking-tight text-sm">
                 2. Preços
              </Label>
-             {!isOfferOnlyFormat(posterType, effectiveCampaignMode) && (
+             {!isOfferOnlyFormat(posterType) && (
                <div className="flex bg-muted p-1 rounded-xl shadow-inner border border-border/50">
                  <button
                    type="button"

@@ -1,6 +1,6 @@
 'use client';
 
-import type { PosterType, CampaignMode, EnabledFormats } from '@/app/lib/types';
+import type { PosterType, EnabledFormats } from '@/app/lib/types';
 import { getVisibleFormats, getPosterFormat, orientationLabel } from '@/app/lib/poster-formats';
 import { cn } from '@/lib/utils';
 
@@ -8,7 +8,6 @@ type FormatSelectorProps = {
   value: PosterType;
   onChange: (type: PosterType) => void;
   className?: string;
-  campaignMode?: CampaignMode;
   campaignBrand?: 'rihappy' | 'pbkids';
   enabledFormats?: EnabledFormats;
 };
@@ -17,9 +16,9 @@ type FormatSelectorProps = {
  * Seletor ÚNICO de formato de impressão (antes duplicado em header, formulário e prévia).
  * Segmented control compacto, com atalhos Alt+1..N.
  */
-export function FormatSelector({ value, onChange, className, campaignMode = 'regular', campaignBrand, enabledFormats }: FormatSelectorProps) {
-  const formats = getVisibleFormats(campaignMode, enabledFormats);
-  const current = getPosterFormat(value, campaignMode, campaignBrand);
+export function FormatSelector({ value, onChange, className, campaignBrand, enabledFormats }: FormatSelectorProps) {
+  const formats = getVisibleFormats(enabledFormats, campaignBrand);
+  const current = getPosterFormat(value, campaignBrand);
 
   const gridColsClass =
     formats.length <= 2 ? 'grid-cols-2' :
@@ -29,23 +28,14 @@ export function FormatSelector({ value, onChange, className, campaignMode = 'reg
   return (
     <div className={cn('space-y-1.5', className)}>
       <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            Formato
-          </span>
-          {campaignMode !== 'regular' && (
-            <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-zinc-900 text-amber-400 tracking-wider whitespace-nowrap">
-              {campaignMode === 'friday'
-                ? (campaignBrand === 'pbkids' ? 'Best Friday' : 'Happy Friday')
-                : '50% OFF'}
-            </span>
-          )}
-        </div>
+        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground shrink-0">
+          Formato
+        </span>
         <span
           className="text-[10px] font-semibold text-muted-foreground truncate text-right min-w-0"
-          title={`${current.description} · ${orientationLabel(value, campaignMode, campaignBrand)}`}
+          title={`${current.description} · ${orientationLabel(value)}`}
         >
-          {current.caption} · {orientationLabel(value, campaignMode, campaignBrand)}
+          {current.caption} · {orientationLabel(value)}
         </span>
       </div>
 
@@ -57,8 +47,7 @@ export function FormatSelector({ value, onChange, className, campaignMode = 'reg
           gridColsClass
         )}
       >
-        {formats.map((rawF, i) => {
-          const f = getPosterFormat(rawF.id, campaignMode, campaignBrand);
+        {formats.map((f, i) => {
           const active = value === f.id;
           return (
             <button

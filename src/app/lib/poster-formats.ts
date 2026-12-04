@@ -79,16 +79,16 @@ export const POSTER_FORMATS: Record<PosterType, PosterFormat> = {
     offerOnly: true,
     visible: true,
   },
-  // Exibido dinamicamente quando o item pertence a uma campanha (50% ou Happy/Best Friday)
-  'campanha-a5': {
-    id: 'campanha-a5',
-    label: 'Campanha A5',
-    shortLabel: 'A5',
-    caption: '2/folha',
-    description: '2 cartazes A5 por folha A4',
-    perPage: 2,
-    orientation: 'landscape',
-    singleDims: { w: 514, h: 680 }, // 13.6cm x 18.0cm
+  // Modelo sazonal opcional (ativado em Configurações -> Modelos de Impressão)
+  'black-friday': {
+    id: 'black-friday',
+    label: 'Happy Friday',
+    shortLabel: 'Friday',
+    caption: '4/folha',
+    description: '4 cartazes A6 Vertical por folha A4',
+    perPage: 4,
+    orientation: 'portrait',
+    singleDims: { w: 340, h: 514 }, // 9.0cm x 13.6cm
     unit: CARTAZ,
     offerOnly: true,
     visible: false,
@@ -165,95 +165,45 @@ export const POSTER_FORMATS: Record<PosterType, PosterFormat> = {
 export const VISIBLE_FORMATS: PosterFormat[] = Object.values(POSTER_FORMATS).filter(f => f.visible);
 
 export function getVisibleFormats(
-  modeOrCampaign?: CampaignMode | string,
   enabledFormats?: EnabledFormats,
+  campaignBrand?: 'rihappy' | 'pbkids',
 ): PosterFormat[] {
-  const isCampaign =
-    modeOrCampaign === 'friday' ||
-    modeOrCampaign === '50off' ||
-    (modeOrCampaign !== 'regular' && getCampaignKind(modeOrCampaign) !== null);
-
   const showPosters = enabledFormats?.posters !== false;
+  const showFriday = enabledFormats?.friday === true;
   const showGondola = enabledFormats?.gondola === true;
   const showVitrine = enabledFormats?.vitrine === true;
 
-  return Object.values(POSTER_FORMATS).filter(f => {
-    if (f.id === 'reliquias' || f.id === 'reliquias-a6') return showPosters;
-    if (f.id === 'campanha-a5') return showPosters && isCampaign;
-    if (f.id === 'etiqueta-oficial') return showGondola;
-    if (f.id === 'vitrine') return showVitrine;
-    return false;
-  });
+  return Object.values(POSTER_FORMATS)
+    .filter(f => {
+      if (f.id === 'reliquias' || f.id === 'reliquias-a6') return showPosters;
+      if (f.id === 'black-friday') return showFriday;
+      if (f.id === 'etiqueta-oficial') return showGondola;
+      if (f.id === 'vitrine') return showVitrine;
+      return false;
+    })
+    .map(f => getPosterFormat(f.id, campaignBrand));
 }
 
 export function getPosterFormat(
   type: PosterType,
-  modeOrCampaign?: CampaignMode | string | boolean,
   campaignBrand?: 'rihappy' | 'pbkids',
 ): PosterFormat {
   const base = POSTER_FORMATS[type] ?? POSTER_FORMATS.reliquias;
-  const kind: CampaignKind =
-    modeOrCampaign === 'friday' ? 'friday'
-      : modeOrCampaign === '50off' ? '50off'
-        : modeOrCampaign === 'regular' ? null
-          : typeof modeOrCampaign === 'string' ? getCampaignKind(modeOrCampaign)
-            : null;
-
-  if (!kind) return base;
-
-  const isFriday = kind === 'friday';
-  const isPbKids = campaignBrand === 'pbkids';
-  const campaignLabel = isFriday
-    ? (isPbKids ? 'Best Friday' : 'Happy Friday')
-    : 'Campanha 50% OFF';
-
-  if (type === 'reliquias') {
+  if (type === 'black-friday') {
+    const isPbKids = campaignBrand === 'pbkids';
     return {
       ...base,
-      label: `${campaignLabel} A4`,
-      description: `${campaignLabel} · 1 cartaz por folha A4`,
-      orientation: 'portrait',
-      offerOnly: isFriday,
-      singleDims: isFriday ? { w: 340, h: 514 } : { w: 514, h: 680 },
-    };
-  }
-  if (type === 'campanha-a5') {
-    return {
-      ...base,
-      label: `${campaignLabel} A5`,
-      description: `${campaignLabel} · 2 cartazes A5 por folha A4`,
-      orientation: 'landscape',
-      offerOnly: isFriday,
-      singleDims: isFriday ? { w: 340, h: 514 } : { w: 514, h: 680 },
-    };
-  }
-  if (type === 'reliquias-a6') {
-    return {
-      ...base,
-      label: `${campaignLabel} A6`,
-      shortLabel: 'A6',
-      caption: '4/folha',
-      description: `${campaignLabel} · 4 cartazes A6 Vertical por folha A4`,
-      perPage: 4,
-      orientation: 'portrait',
-      offerOnly: isFriday,
-      singleDims: isFriday ? { w: 340, h: 514 } : { w: 514, h: 680 },
+      label: isPbKids ? 'Best Friday' : 'Happy Friday',
+      shortLabel: isPbKids ? 'Best Fri' : 'Happy Fri',
     };
   }
   return base;
 }
 
-export function isOfferOnlyFormat(type: PosterType, mode?: CampaignMode | boolean): boolean {
-  if (mode === '50off' && (type === 'reliquias' || type === 'campanha-a5' || type === 'reliquias-a6')) {
-    return false;
-  }
+export function isOfferOnlyFormat(type: PosterType): boolean {
   return getPosterFormat(type).offerOnly;
 }
 
-export function orientationLabel(
-  type: PosterType,
-  modeOrCampaign?: CampaignMode | string | boolean,
-  campaignBrand?: 'rihappy' | 'pbkids',
-): 'Paisagem' | 'Retrato' {
-  return getPosterFormat(type, modeOrCampaign, campaignBrand).orientation === 'landscape' ? 'Paisagem' : 'Retrato';
+export function orientationLabel(type: PosterType): 'Paisagem' | 'Retrato' {
+  return getPosterFormat(type).orientation === 'landscape' ? 'Paisagem' : 'Retrato';
 }

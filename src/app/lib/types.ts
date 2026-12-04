@@ -23,7 +23,8 @@ export type PosterData = {
 export type CampaignMode = 'friday' | '50off' | 'regular';
 
 export type EnabledFormats = {
-  posters?: boolean; // A4 / A5 / A6 (padrão: true)
+  posters?: boolean; // A4 / A6 tradicionais (padrão: true)
+  friday?: boolean;  // Cartaz Happy / Best Friday A6V (padrão: false)
   gondola?: boolean; // etiqueta-oficial (padrão: false)
   vitrine?: boolean; // vitrine (padrão: false)
 };
@@ -38,6 +39,6 @@ export type PosterSettings = {
   enabledFormats?: EnabledFormats;
 };
 
-export type PosterType = 'reliquias' | 'campanha-a5' | 'reliquias-a6' | 'etiqueta-oficial' | 'aereo' | 'totem' | 'vitrine';
+export type PosterType = 'reliquias' | 'reliquias-a6' | 'black-friday' | 'etiqueta-oficial' | 'aereo' | 'totem' | 'vitrine';
 
 
