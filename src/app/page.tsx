@@ -15,6 +15,7 @@ import { SecurityModal } from '@/app/components/security-modal';
 import type { PosterData, PosterSettings, PosterType } from '@/app/lib/types';
 import { POSTER_FORMATS, VISIBLE_FORMATS, getPosterFormat, getVisibleFormats, isOfferOnlyFormat } from '@/app/lib/poster-formats';
 import { useToast } from '@/hooks/use-toast';
+import { ToastAction } from '@/components/ui/toast';
 import { parseProductCSV, parseProductExcel, parsePrice, cleanSupplierName } from '@/app/lib/poster-utils';
 import { useHotkeys } from '@/hooks/use-hotkeys';
 import { Kbd } from '@/components/ui/kbd';
@@ -421,6 +422,34 @@ export default function Home() {
     }
   };
 
+  const handleClearQueue = useCallback(() => {
+    if (queue.length === 0) return;
+    const count = queue.length;
+    setSecurityModal({
+      isOpen: true,
+      type: 'warning',
+      title: 'Limpar lote inteiro?',
+      message: `Você tem ${count} ${count === 1 ? 'item' : 'itens'} no lote atual. Deseja remover todos da fila de impressão?`,
+      confirmText: 'LIMPAR LOTE',
+      cancelText: 'CANCELAR',
+      onConfirm: () => {
+        const snapshot = [...queue];
+        setSecurityModal(prev => ({ ...prev, isOpen: false }));
+        setQueue([]);
+        setSelectedQueueIndex(null);
+        toast({
+          title: 'Lote limpo',
+          description: `${count} ${count === 1 ? 'item removido' : 'itens removidos'} da fila.`,
+          action: (
+            <ToastAction altText="Desfazer limpeza do lote" onClick={() => setQueue(snapshot)}>
+              Desfazer
+            </ToastAction>
+          ),
+        });
+      },
+    });
+  }, [queue, toast]);
+
   const handlePrint = useCallback(() => {
     if (queue.length === 0 && !isProductReady) return;
 
@@ -432,9 +461,28 @@ export default function Home() {
       const dateStr = `${day}${month}${year}`;
       const filename = `cartazes${dateStr}`;
 
+      const itemCount = expandedQueue.length > 0 ? expandedQueue.length : (isProductReady ? 1 : 0);
+      const sheetCount = totalPages > 0 ? totalPages : 1;
+      const hasQueueItems = queue.length > 0;
+
       const originalTitle = document.title;
       document.title = filename;
-      
+
+      const onAfterPrint = () => {
+        document.title = originalTitle;
+        toast({
+          title: 'Impressão concluída ✓',
+          description: `${itemCount} ${itemCount === 1 ? 'cartaz' : 'cartazes'} (${sheetCount} ${sheetCount === 1 ? 'folha' : 'folhas'}) enviados para impressão.`,
+          action: hasQueueItems ? (
+            <ToastAction altText="Limpar lote após impressão" onClick={() => handleClearQueue()}>
+              Limpar lote
+            </ToastAction>
+          ) : undefined,
+        });
+      };
+
+      window.addEventListener('afterprint', onAfterPrint, { once: true });
+
       setTimeout(() => {
         window.print();
         setTimeout(() => {
@@ -457,7 +505,7 @@ export default function Home() {
         executePrint();
       }
     });
-  }, [queue.length, isProductReady, orientation]);
+  }, [queue.length, expandedQueue.length, totalPages, isProductReady, orientation, toast, handleClearQueue]);
 
   const proceedAddToQueue = useCallback((dataToAdd?: PosterData, clearFirst: boolean = false): boolean => {
     const poster = dataToAdd || currentPoster;
@@ -641,7 +689,33 @@ export default function Home() {
   };
 
   const handleRemoveFromQueue = (index: number) => {
+    const removed = queue[index];
+    if (!removed) return;
     setQueue((prev: PosterData[]) => prev.filter((_: PosterData, i: number) => i !== index));
+    if (selectedQueueIndex === index) {
+      setSelectedQueueIndex(null);
+    } else if (selectedQueueIndex !== null && selectedQueueIndex > index) {
+      setSelectedQueueIndex(selectedQueueIndex - 1);
+    }
+    toast({
+      title: 'Item removido do lote',
+      description: removed.description,
+      action: (
+        <ToastAction
+          altText="Desfazer remoção"
+          onClick={() => {
+            setQueue((prev: PosterData[]) => {
+              const next = [...prev];
+              const insertAt = Math.min(index, next.length);
+              next.splice(insertAt, 0, removed);
+              return next;
+            });
+          }}
+        >
+          Desfazer
+        </ToastAction>
+      ),
+    });
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1040,7 +1114,7 @@ export default function Home() {
               }}
               onRemove={handleRemoveFromQueue}
               onUpdateQuantity={handleUpdateQuantity}
-              onClear={() => setQueue([])}
+              onClear={handleClearQueue}
               onShowHidden={() => {
                 setQueueFilter('all');
                 setSupplierFilter('all');
@@ -1195,7 +1269,7 @@ export default function Home() {
                 }}
                 onRemove={handleRemoveFromQueue}
                 onUpdateQuantity={handleUpdateQuantity}
-                onClear={() => setQueue([])}
+                onClear={handleClearQueue}
                 onShowHidden={() => {
                   setQueueFilter('all');
                   setSupplierFilter('all');

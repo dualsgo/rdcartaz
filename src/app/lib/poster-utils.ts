@@ -18,8 +18,8 @@ export function calculateInstallments(price: number, settings: PosterSettings) {
   
   if (maxInstallments <= 1) return { maxInstallments: 0, installmentValue: 0 };
   
-  const rawInstallment = price / maxInstallments;
-  const installmentValue = Math.ceil(rawInstallment * 100) / 100;
+  const totalCents = Math.round(price * 100);
+  const installmentValue = Math.floor(totalCents / maxInstallments) / 100;
   
   return { maxInstallments, installmentValue };
 }

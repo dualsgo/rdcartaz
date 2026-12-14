@@ -142,6 +142,19 @@ function detectInputType(value: string): 'ean' | 'code' {
   return value.replace(/\D/g, '').length >= 8 ? 'ean' : 'code';
 }
 
+/**
+ * Lei de Postel: aceita código/EAN colado com espaços, pontos ou hífens
+ * (ex: "789 1234-567890") mantendo buscas por texto/descrição intactas.
+ */
+function normalizeSearchQuery(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^[\d\s.\-/]+$/.test(trimmed)) {
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length >= 3) return digits;
+  }
+  return trimmed;
+}
+
 /** Foca e seleciona o conteúdo do campo. Respeita fieldsets desabilitados. */
 function focusAndSelect(el: HTMLInputElement | null): boolean {
   if (!el || el.matches(':disabled')) return false;
@@ -321,12 +334,13 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
 
   const fetchSuggestions = useCallback((prefix: string) => {
     if (suggestTimer.current) clearTimeout(suggestTimer.current);
-    if (prefix.length < 2) {
+    const normalized = normalizeSearchQuery(prefix);
+    if (normalized.length < 2) {
       setSuggestions([]); setActiveSuggestion(-1); return;
     }
     suggestTimer.current = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/produto/suggest?prefix=${encodeURIComponent(prefix)}`);
+        const res = await fetch(`/api/produto/suggest?prefix=${encodeURIComponent(normalized)}`);
         const list = await res.json() as { key: string; description: string; campaign?: string }[];
         setSuggestions(list);
         setActiveSuggestion(-1);
@@ -347,7 +361,7 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
       autoScanTimer.current = null;
     }
 
-    const trimmed = v.trim();
+    const trimmed = normalizeSearchQuery(v);
     if (hasSessionData && continuousScan && trimmed.length >= 3) {
       const t = keyTimesRef.current;
       const isRapidInput = t.length >= WEDGE_MIN_CHARS && ((t[t.length - 1] - t[0]) / (t.length - 1) <= 80);
@@ -368,7 +382,7 @@ export const PosterForm = forwardRef<PosterFormHandle, PosterFormProps>(function
   };
 
   const handleLookup = useCallback(async (q = searchValue): Promise<PosterData | null> => {
-    const query = q.trim();
+    const query = normalizeSearchQuery(q);
     if (query.length < 3) return null;
     // Cancela sugestões pendentes para não reabrir o dropdown depois da busca
     if (suggestTimer.current) clearTimeout(suggestTimer.current);

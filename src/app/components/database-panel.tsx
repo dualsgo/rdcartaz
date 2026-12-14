@@ -53,6 +53,7 @@ export function DatabasePanel({
   const [page, setPage]             = useState(1);
   const [data, setData]             = useState<ListResponse | null>(null);
   const [loading, setLoading]       = useState(false);
+  const [listError, setListError]   = useState('');
 
   // Novo produto
   const [addOpen, setAddOpen]       = useState(false);
@@ -69,6 +70,7 @@ export function DatabasePanel({
   // Exclusão
   const [deleteKey, setDeleteKey]   = useState<string | null>(null);
   const [deleteStatus, setDeleteStatus] = useState<'idle' | 'deleting'>('idle');
+  const [deleteError, setDeleteError]   = useState('');
 
   // Importação em Lote
   const [isImporting, setIsImporting] = useState(false);
@@ -91,12 +93,17 @@ export function DatabasePanel({
   /* ── Fetch listagem ── */
   const fetchList = useCallback(async (p: number, s: string) => {
     setLoading(true);
+    setListError('');
     try {
       const res = await fetch(`/api/produto?list=1&page=${p}&search=${encodeURIComponent(s)}`);
+      if (!res.ok) {
+        setListError('Não foi possível carregar os produtos. Tente novamente.');
+        return;
+      }
       const json = await res.json() as ListResponse;
       setData(json);
     } catch {
-      // silencioso
+      setListError('Erro de conexão ao carregar o banco de dados.');
     } finally {
       setLoading(false);
     }
@@ -190,14 +197,20 @@ export function DatabasePanel({
   /* ── Excluir produto ── */
   const handleDelete = async (key: string) => {
     setDeleteStatus('deleting');
+    setDeleteError('');
     try {
       const res = await fetch(`/api/produto?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
-      if (!res.ok) { setDeleteStatus('idle'); return; }
+      if (!res.ok) {
+        setDeleteStatus('idle');
+        setDeleteError('Não foi possível excluir o produto. Tente novamente.');
+        return;
+      }
       setDeleteKey(null);
       setDeleteStatus('idle');
       fetchList(page, debouncedSearch);
     } catch {
       setDeleteStatus('idle');
+      setDeleteError('Erro de conexão ao excluir.');
     }
   };
 
@@ -476,7 +489,23 @@ export function DatabasePanel({
             </div>
           )}
 
-          {!loading && data && data.items.length === 0 && (
+          {!loading && listError && (
+            <div className="flex flex-col items-center justify-center py-12 text-center gap-3">
+              <XCircle className="h-8 w-8 text-destructive/80" />
+              <p className="text-sm text-destructive font-medium max-w-xs">{listError}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => fetchList(page, debouncedSearch)}
+                className="gap-1.5"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Tentar novamente
+              </Button>
+            </div>
+          )}
+
+          {!loading && !listError && data && data.items.length === 0 && (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
               <Database className="h-8 w-8 opacity-30" />
               <p className="text-sm">Nenhum produto encontrado.</p>
@@ -602,28 +631,36 @@ export function DatabasePanel({
 
                     {/* ── Confirm Delete ── */}
                     {isDeleting && (
-                      <div className="px-4 py-3 bg-destructive/5 border-l-2 border-destructive flex items-center gap-3 animate-in fade-in duration-150">
-                        <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-destructive">Excluir produto?</p>
-                          <p className="text-[10px] text-muted-foreground truncate">{item.description}</p>
+                      <div className="px-4 py-3 bg-destructive/5 border-l-2 border-destructive space-y-2 animate-in fade-in duration-150">
+                        <div className="flex items-center gap-3">
+                          <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-destructive">Excluir produto?</p>
+                            <p className="text-[10px] text-muted-foreground truncate">{item.description}</p>
+                          </div>
+                          <div className="flex gap-2 shrink-0">
+                            <button
+                              onClick={() => { setDeleteKey(null); setDeleteError(''); }}
+                              className="px-2.5 py-1 rounded-md border border-border text-xs font-medium hover:bg-muted transition-colors"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              onClick={() => handleDelete(item.key)}
+                              disabled={deleteStatus === 'deleting'}
+                              className="px-2.5 py-1 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/90 disabled:opacity-50 transition-colors flex items-center gap-1"
+                            >
+                              {deleteStatus === 'deleting' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                              Excluir
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex gap-2 shrink-0">
-                          <button
-                            onClick={() => setDeleteKey(null)}
-                            className="px-2.5 py-1 rounded-md border border-border text-xs font-medium hover:bg-muted transition-colors"
-                          >
-                            Cancelar
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.key)}
-                            disabled={deleteStatus === 'deleting'}
-                            className="px-2.5 py-1 rounded-md bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/90 disabled:opacity-50 transition-colors flex items-center gap-1"
-                          >
-                            {deleteStatus === 'deleting' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
-                            Excluir
-                          </button>
-                        </div>
+                        {deleteError && (
+                          <p className="text-xs text-destructive flex items-center gap-1">
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                            {deleteError}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

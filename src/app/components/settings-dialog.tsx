@@ -12,6 +12,7 @@ import type { PosterSettings, EnabledFormats, CampaignMode } from '@/app/lib/typ
 import { parseReportSemGiro } from '@/app/lib/poster-utils';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
 
 interface SettingsDialogProps {
   settings: PosterSettings;
@@ -30,7 +31,9 @@ export function SettingsDialog({
   onClearSessionData,
   hasSessionData 
 }: SettingsDialogProps) {
+  const { toast } = useToast();
   const [importStatus, setImportStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [importError, setImportError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [maxInstallments, setMaxInstallments] = useState(settings.maxInstallments.toString());
   const [minAmount, setMinAmount] = useState(settings.minInstallmentAmount.toString());
@@ -77,6 +80,11 @@ export function SettingsDialog({
     setMaxInstallments(payload.maxInstallments.toString());
     setMinAmount("29.99");
     onSave(payload);
+    const time = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    toast({
+      title: 'Configurações salvas ✓',
+      description: `Preferências atualizadas às ${time}.`,
+    });
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -84,6 +92,7 @@ export function SettingsDialog({
     if (!file) return;
 
     setImportStatus('loading');
+    setImportError('');
     try {
       const buffer = await file.arrayBuffer();
       const items = parseReportSemGiro(buffer);
@@ -94,11 +103,13 @@ export function SettingsDialog({
         setTimeout(() => setImportStatus('idle'), 3000);
       } else {
         setImportStatus('error');
-        setTimeout(() => setImportStatus('idle'), 3000);
+        setImportError('Nenhum produto válido encontrado. Verifique se o arquivo é o relatório Sem Giro.');
+        setTimeout(() => setImportStatus('idle'), 5000);
       }
-    } catch (err) {
+    } catch {
       setImportStatus('error');
-      setTimeout(() => setImportStatus('idle'), 3000);
+      setImportError('Não foi possível ler o arquivo. Confirme se é um .xls ou .xlsx válido.');
+      setTimeout(() => setImportStatus('idle'), 5000);
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -329,6 +340,11 @@ export function SettingsDialog({
                  importStatus === 'error'   ? 'Erro ao ler arquivo' :
                  hasSessionData ? 'Atualizar Relatório' : 'Carregar Relatório'}
               </Button>
+              {importStatus === 'error' && importError && (
+                <p className="mt-2 text-[0.7rem] font-medium text-destructive leading-snug">
+                  {importError}
+                </p>
+              )}
             </div>
 
             {/* Seção 3: Banco de Dados */}
